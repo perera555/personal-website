@@ -29,9 +29,10 @@ export function SocialLinks({ c, className = "" }: { c: SiteContent; className?:
 
 const nav = [
   { href: "/blog", label: "Blog" },
+  { href: "/projects", label: "Apps & Projects" },
   { href: "/#about", label: "About" },
   { href: "/#experience", label: "Experience" },
-  { href: "/#skills", label: "Skills" },
+  { href: "/cv", label: "CV" },
   { href: "/#contact", label: "Contact" },
 ];
 
@@ -95,8 +96,18 @@ export function SiteFooter({ c }: { c: SiteContent }) {
           <Link href="/blog" className="hover:text-foreground">
             Blog
           </Link>
+          <Link href="/projects" className="hover:text-foreground">
+            Apps &amp; Projects
+          </Link>
+          <Link href="/cv" className="hover:text-foreground">
+            CV
+          </Link>
           <SocialLinks c={c} className="hover:text-foreground" />
           <span>{c.profile.locations.join(" · ")}</span>
+          {/* Login for you (the owner). Visitors can't do anything there without the password. */}
+          <Link href="/admin" rel="nofollow" className="opacity-60 hover:text-foreground hover:opacity-100">
+            🔒 Admin login
+          </Link>
         </div>
       </Container>
     </footer>

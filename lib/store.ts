@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Redis } from "@upstash/redis";
 
@@ -8,7 +8,7 @@ import { Redis } from "@upstash/redis";
  * - On your computer: JSON files in the /content folder.
  */
 
-type Key = "site" | "posts" | "messages" | "social";
+type Key = "site" | "posts" | "messages" | "social" | "projects" | "cv-info" | "cv-file" | `file-${string}`;
 
 const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
 const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -25,6 +25,14 @@ export async function readStore<T>(key: Key): Promise<T | null> {
   } catch {
     return null;
   }
+}
+
+export async function deleteStore(key: Key) {
+  if (redis) {
+    await redis.del(PREFIX + key);
+    return;
+  }
+  await rm(file(key), { force: true });
 }
 
 export async function writeStore(key: Key, data: unknown) {

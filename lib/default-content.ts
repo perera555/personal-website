@@ -9,6 +9,16 @@ export type Job = {
   points: string[];
 };
 
+/** Work or a course you are doing now, or planning for the future. */
+export type Plan = {
+  kind: "work" | "course";
+  status: "now" | "next"; // now = doing it at the moment · next = planned / future
+  title: string; // e.g. "Diploma in Cloud Computing"
+  org: string; // company or institute
+  when: string; // e.g. "Jan 2027 – Jun 2027" or "Starting 2027"
+  detail: string; // a short description
+};
+
 export type SiteContent = {
   profile: {
     name: string;
@@ -31,13 +41,25 @@ export type SiteContent = {
   about: { heading: string; paragraphs: string[] };
   stats: { value: string; label: string }[];
   experience: Job[];
+  plans: Plan[];
   degrees: { title: string; school: string; period: string }[];
-  certifications: { title: string; org: string; year: string }[];
+  // file: an uploaded certificate (PDF or photo). It stays private — visitors must request a copy.
+  certifications: { title: string; org: string; year: string; file?: string }[];
   educationNote: string;
   skillGroups: { name: string; skills: string[] }[];
   languages: { name: string; level: string }[];
   countriesVisited: string[];
   contact: { heading: string; text: string };
+  // Bank transfer details — shown to people buying your paid apps
+  bank: {
+    bankName: string;
+    accountName: string;
+    accountNumber: string;
+    branch: string;
+    swift: string;
+    note: string;
+    whatsapp: string; // buyers send their payment receipt here, e.g. "0771234567"
+  };
 };
 
 export const defaultContent: SiteContent = {
@@ -135,6 +157,7 @@ export const defaultContent: SiteContent = {
       ],
     },
   ],
+  plans: [],
   degrees: [
     {
       title: "Master of Computer Science (Coursework – Completed)",
@@ -220,6 +243,15 @@ export const defaultContent: SiteContent = {
     "China",
     "India",
   ],
+  bank: {
+    bankName: "Bank of Ceylon (BOC)",
+    accountName: "",
+    accountNumber: "", // set in /admin → Content (kept out of the public repo)
+    branch: "",
+    swift: "BCEYLKLX",
+    whatsapp: "", // set in /admin → Content (kept out of the public repo)
+    note: "Please use your name as the payment reference, and keep your receipt.",
+  },
   contact: {
     heading: "Let's talk about your next IT or operations role.",
     text: "Send me a message below, or reach me directly by email or LinkedIn.",

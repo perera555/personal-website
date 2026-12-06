@@ -1,17 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { isAdmin } from "@/lib/auth";
+import { isAdmin, makeAccessLink } from "@/lib/auth";
+import { getSiteUrl } from "@/lib/site-url";
 import { getContent, getMessages, type Message } from "@/lib/content";
 import { platformLabel, SocialEmbed } from "@/components/social-embed";
 import { TiltCard } from "@/components/tilt-card";
 import { getSocialPostsForAdmin, type SocialPost } from "@/lib/social";
-import { deleteMessage, deleteSocialLink, logout, markMessageRead } from "../actions";
+import { decideRequest, deleteCv, deleteMessage, deleteSocialLink, logout, markMessageRead } from "../actions";
 import { AddSocialForm } from "./social-form";
 import { formatDate, getAllPostsForAdmin, type Post } from "@/lib/posts";
 import { ContentEditor } from "./content-editor";
 import { LoginForm } from "./login-form";
 import { PostEditor } from "./post-editor";
+import { ProjectEditor } from "./project-editor";
+import { CvUploadForm } from "./cv-form";
+import { getCvInfo, type CvInfo } from "@/lib/cv";
+import { getAllProjectsForAdmin, priceLabel, type Project } from "@/lib/projects";
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -38,22 +43,40 @@ export default function AdminPage({ searchParams }: PageProps<"/admin">) {
 async function AdminGate({ searchParams }: Pick<PageProps<"/admin">, "searchParams">) {
   if (!(await isAdmin())) return <LoginForm />;
 
-  const { tab, post: postId, created } = await searchParams;
-  const [content, messages, posts, social] = await Promise.all([
+  const { tab, post: postId, project: projectId, created } = await searchParams;
+  const [content, messages, posts, social, projects, cv] = await Promise.all([
     getContent(),
     getMessages(),
     getAllPostsForAdmin(),
     getSocialPostsForAdmin(),
+    getAllProjectsForAdmin(),
+    getCvInfo(),
   ]);
   const unread = messages.filter((m) => !m.read).length;
   const active =
-    tab === "messages" ? "messages" : tab === "blog" ? "blog" : tab === "social" ? "social" : "content";
+    tab === "messages" ? "messages" : tab === "blog" ? "blog" : tab === "social" ? "social" : tab === "projects" ? "projects" : tab === "cv" ? "cv" : "content";
 
   let body: React.ReactNode;
   if (active === "content") body = <ContentEditor initial={content} />;
   else if (active === "messages") body = <Messages messages={messages} />;
+  else if (active === "cv") body = <CvAdmin cv={cv} />;
   else if (active === "social") body = <SocialAdmin posts={social} hasYouTube={!!content.profile.youtubeChannelId} />;
-  else if (typeof postId === "string") {
+  else if (active === "projects") {
+    if (typeof projectId === "string") {
+      const project = projectId === "new" ? null : (projects.find((p) => p.id === projectId) ?? null);
+      body =
+        projectId !== "new" && !project ? (
+          <p className="text-muted">That item no longer exists.</p>
+        ) : (
+          <ProjectEditor
+            key={projectId}
+            project={project}
+            today={new Date().toISOString().slice(0, 10)}
+            justCreated={created === "1"}
+          />
+        );
+    } else body = <ProjectList projects={projects} />;
+  } else if (typeof postId === "string") {
     const post = postId === "new" ? null : (posts.find((p) => p.id === postId) ?? null);
     body =
       postId !== "new" && !post ? (
@@ -78,7 +101,7 @@ async function AdminGate({ searchParams }: Pick<PageProps<"/admin">, "searchPara
   const published = posts.filter((p) => p.published).length;
   const tiles = [
     { label: "Published posts", value: published, href: "/admin?tab=blog", icon: "✎" },
-    { label: "Drafts", value: posts.length - published, href: "/admin?tab=blog", icon: "◔" },
+    { label: "Apps & projects", value: projects.length, href: "/admin?tab=projects", icon: "◆" },
     { label: "Unread messages", value: unread, href: "/admin?tab=messages", icon: "✉" },
     { label: "Social posts", value: social.length, href: "/admin?tab=social", icon: "◎" },
   ];
@@ -102,6 +125,12 @@ async function AdminGate({ searchParams }: Pick<PageProps<"/admin">, "searchPara
             </Link>
             <Link href="/admin?tab=blog" className={tabClass(active === "blog")}>
               Blog
+            </Link>
+            <Link href="/admin?tab=projects" className={tabClass(active === "projects")}>
+              Apps &amp; Projects
+            </Link>
+            <Link href="/admin?tab=cv" className={tabClass(active === "cv")}>
+              CV
             </Link>
             <Link href="/admin?tab=social" className={tabClass(active === "social")}>
               Social
@@ -234,6 +263,131 @@ function SocialAdmin({ posts, hasYouTube }: { posts: SocialPost[]; hasYouTube: b
   );
 }
 
+function CvAdmin({ cv }: { cv: CvInfo | null }) {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-3xl font-semibold tracking-tight">Your CV</h1>
+        <p className="mt-1 text-sm text-muted">
+          Your CV page at /cv is made automatically from the Content tab (including Now &amp; Next). Upload your own PDF
+          too, and visitors get a “Download CV (PDF)” button.
+        </p>
+      </div>
+
+      <div
+        className={`rounded-2xl border p-5 text-sm ${cv ? "border-emerald-500/40 bg-emerald-500/5" : "border-border bg-surface"}`}
+      >
+        {cv ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p>
+              <span className="font-medium">✓ {cv.fileName}</span>{" "}
+              <span className="text-muted">
+                · {(cv.size / 1024).toFixed(0)} KB · uploaded {new Date(cv.uploadedAt).toLocaleDateString("en-AU")}
+              </span>
+            </p>
+            <div className="flex gap-2">
+              <a href="/cv/file" target="_blank" className="rounded-md border border-border px-3 py-1.5 hover:bg-background">
+                Open PDF ↗
+              </a>
+              <form action={deleteCv}>
+                <button className="rounded-md border border-border px-3 py-1.5 text-red-600 hover:bg-background">
+                  Remove
+                </button>
+              </form>
+            </div>
+          </div>
+        ) : (
+          <p className="text-muted">No PDF uploaded yet. Visitors can still see your CV page and print it.</p>
+        )}
+      </div>
+
+      <CvUploadForm hasCv={!!cv} />
+
+      <a href="/cv" target="_blank" className="inline-block text-sm font-medium text-accent hover:underline">
+        View your CV page ↗
+      </a>
+    </div>
+  );
+}
+
+function ProjectList({ projects }: { projects: Project[] }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-semibold tracking-tight">Apps &amp; projects</h1>
+          <p className="mt-1 text-sm text-muted">
+            Share free or paid apps and your projects. Published ones appear on your homepage and at /projects.
+          </p>
+        </div>
+        <Link
+          href="/admin?tab=projects&project=new"
+          className="shrink-0 rounded-xl bg-linear-to-br from-accent to-accent/75 px-4 py-2 text-sm font-medium text-background shadow-lg shadow-accent/25 transition hover:-translate-y-0.5 hover:shadow-xl"
+        >
+          + Add new
+        </Link>
+      </div>
+      <details className="mt-6 rounded-2xl border border-border bg-surface/90 p-5 text-sm backdrop-blur depth">
+        <summary className="cursor-pointer font-medium">📖 How do I add an app I made?</summary>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted">
+          <li>
+            Click <b className="text-foreground">+ Add new</b> and choose <b className="text-foreground">An app</b>.
+          </li>
+          <li>Type the app name and a one-line summary.</li>
+          <li>
+            Choose <b className="text-foreground">Free</b> or <b className="text-foreground">Paid</b>.
+          </li>
+          <li>
+            <b className="text-foreground">Web app</b> (opens in the browser, like a Vercel link): put its link in{" "}
+            <b className="text-foreground">Store page / live demo</b>. Leave Download link empty.
+            <br />
+            <b className="text-foreground">App to download</b> (Windows/Android file): put the file on Google Drive (Share →
+            Anyone with the link), then paste the link in <b className="text-foreground">Download link</b>.
+            <br />
+            <b className="text-foreground">Paid app</b>: type the price, leave Buy link empty, and paste the download link
+            in <b className="text-foreground">🔒 Private download link</b>.
+          </li>
+          <li>Optional: GitHub link, a description, tags and a screenshot.</li>
+          <li>
+            Tick <b className="text-foreground">Published</b> and press <b className="text-foreground">Create</b>. It
+            appears on your website right away.
+          </li>
+        </ol>
+      </details>
+      {projects.length === 0 ? (
+        <div className="mt-6 rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted">
+          Nothing yet. Click “Add new” to add your first app or project.
+        </div>
+      ) : (
+        <ul className="mt-6 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface/90 backdrop-blur depth">
+          {projects.map((p) => (
+            <li key={p.id}>
+              <Link
+                href={`/admin?tab=projects&project=${p.id}`}
+                className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-background"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{p.title || "(untitled)"}</span>
+                  <span className="font-mono text-xs text-muted">
+                    {p.kind === "app" ? "App" : "Project"} · {priceLabel(p)} · /projects/{p.slug}
+                  </span>
+                </span>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    p.published ? "bg-emerald-500/15 text-emerald-600" : "bg-border text-muted"
+                  }`}
+                >
+                  {p.published ? "Published" : "Draft"}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function PostList({ posts }: { posts: Post[] }) {
   return (
     <div>
@@ -280,6 +434,86 @@ function PostList({ posts }: { posts: Post[] }) {
   );
 }
 
+/** A visitor asked for a copy of a certificate: approve or decline it. */
+function CertificateRequest({ m }: { m: Message }) {
+  const r = m.request!;
+  const status = r.status ?? "pending";
+  const isApp = r.kind === "app";
+  // Uploaded files get a private 7-day link; other links (e.g. Google Drive) are sent as they are.
+  const uploaded = r.file.startsWith("/files/");
+  const link = status !== "approved" || !r.file ? null : uploaded ? makeAccessLink(r.file, Date.now()) : r.file;
+  const fullLink = link ? (uploaded ? `${getSiteUrl()}${link}` : link) : "";
+  const subject = isApp ? `Your app: ${r.title}` : `Certificate: ${r.title}`;
+  const text = isApp
+    ? `Hello ${m.name},\n\nThank you for buying "${r.title}"! I have received your payment.\n\nDownload your app here:\n\n${fullLink}\n\nIf you need any help, just reply to this email.\n\nBest regards`
+    : `Hello ${m.name},\n\nThank you for your request. You can view and download my certificate "${r.title}" here:\n\n${fullLink}\n\n${uploaded ? "This link works for 7 days.\n\n" : ""}Best regards`;
+  const email = `mailto:${m.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  const badge =
+    status === "approved"
+      ? "bg-emerald-500/15 text-emerald-600"
+      : status === "declined"
+        ? "bg-red-500/10 text-red-600"
+        : "bg-amber-400/20 text-amber-700";
+
+  return (
+    <div className="mt-4 rounded-xl border border-border bg-background/60 p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{isApp ? "💳 App order — check your bank first" : "🔒 Certificate request"}</span>
+        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${badge}`}>{status}</span>
+        {r.file && (
+          <a href={r.file} target="_blank" className="text-xs text-accent hover:underline">
+            {isApp ? "Download link ↗" : "See the certificate ↗"}
+          </a>
+        )}
+      </div>
+
+      {status === "pending" && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <form action={decideRequest}>
+            <input type="hidden" name="id" value={m.id} />
+            <input type="hidden" name="decision" value="approve" />
+            <button className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white">✓ Approve</button>
+          </form>
+          <form action={decideRequest}>
+            <input type="hidden" name="id" value={m.id} />
+            <input type="hidden" name="decision" value="decline" />
+            <button className="rounded-md border border-border px-3 py-1.5 text-xs text-red-600 hover:bg-background">
+              ✕ Decline
+            </button>
+          </form>
+        </div>
+      )}
+
+      {status === "approved" &&
+        (fullLink ? (
+          <div className="mt-3 space-y-2">
+            <a href={email} className="inline-block rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-background">
+              ✉ Email the {isApp ? "download" : "certificate"} link to {m.name}
+            </a>
+            <p className="text-xs text-muted">
+              Or copy this link and send it any way you like{uploaded ? " (works for 7 days)" : ""}:
+            </p>
+            <input readOnly value={fullLink} className="w-full rounded-md border border-border bg-surface px-2 py-1 font-mono text-[11px]" />
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-red-600">
+            {r.file
+              ? "Can't make a link: ADMIN_PASSWORD is not set."
+              : "This app has no private download link. Add one in Apps & Projects, then email it to them."}
+          </p>
+        ))}
+
+      {status === "declined" && (
+        <form action={decideRequest} className="mt-3">
+          <input type="hidden" name="id" value={m.id} />
+          <input type="hidden" name="decision" value="approve" />
+          <button className="text-xs text-accent hover:underline">Changed your mind? Approve instead</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function Messages({ messages }: { messages: Message[] }) {
   if (messages.length === 0) {
     return (
@@ -311,6 +545,7 @@ function Messages({ messages }: { messages: Message[] }) {
               </time>
             </div>
             <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed">{m.message}</p>
+            {m.request && <CertificateRequest m={m} />}
             <div className="mt-4 flex gap-2 text-xs">
               <a
                 href={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message")}`}

@@ -54,6 +54,25 @@ export async function endSession() {
   (await cookies()).delete(COOKIE);
 }
 
+/* ---------- Private file links (e.g. a certificate you agreed to share) ---------- */
+
+const LINK_DAYS = 7;
+
+/** Makes a link to a private file that only works for 7 days. */
+export function makeAccessLink(fileUrl: string, nowMs: number) {
+  const key = secret();
+  if (!key) return null;
+  const exp = String(nowMs + LINK_DAYS * 24 * 60 * 60 * 1000);
+  return `${fileUrl}?exp=${exp}&sig=${sign(`file:${fileUrl}:${exp}`, key)}`;
+}
+
+/** Checks a link made by makeAccessLink. */
+export function checkAccessLink(fileUrl: string, exp: string | null, sig: string | null, nowMs: number) {
+  const key = secret();
+  if (!key || !exp || !sig || !/^\d+$/.test(exp)) return false;
+  return safeEqual(sig, sign(`file:${fileUrl}:${exp}`, key)) && Number(exp) > nowMs;
+}
+
 export async function isAdmin() {
   const key = secret();
   const token = (await cookies()).get(COOKIE)?.value;

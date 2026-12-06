@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
 import { getPublishedPosts } from "@/lib/posts";
+import { getPublishedProjects } from "@/lib/projects";
 import { getSiteUrl } from "@/lib/site-url";
 
 // Lists every public page so Google can find them. Served at /sitemap.xml
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = getSiteUrl();
-  const posts = await getPublishedPosts();
+  const [posts, projects] = await Promise.all([getPublishedPosts(), getPublishedProjects()]);
   const latest = posts[0]?.updatedAt;
 
   return [
@@ -13,6 +14,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/blog`, lastModified: latest, changeFrequency: "weekly", priority: 0.9 },
     ...posts.map((p) => ({
       url: `${base}/blog/${p.slug}`,
+      lastModified: p.updatedAt,
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    })),
+    { url: `${base}/cv`, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${base}/projects`, lastModified: projects[0]?.updatedAt, changeFrequency: "weekly", priority: 0.8 },
+    ...projects.map((p) => ({
+      url: `${base}/projects/${p.slug}`,
       lastModified: p.updatedAt,
       changeFrequency: "monthly" as const,
       priority: 0.7,

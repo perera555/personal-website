@@ -27,6 +27,9 @@ export type Message = {
   message: string;
   createdAt: string;
   read: boolean;
+  // Set when someone asks for a copy of a certificate
+  // kind "app" = someone paid for an app and is waiting for the download link
+  request?: { title: string; file: string; kind?: "certificate" | "app"; status?: "pending" | "approved" | "declined" };
 };
 
 export async function getMessages(): Promise<Message[]> {
@@ -67,6 +70,7 @@ export function sanitizeContent(input: unknown): SiteContent {
   const p = obj(c.profile);
   const about = obj(c.about);
   const contact = obj(c.contact);
+  const bank = obj(c.bank);
 
   return {
     profile: {
@@ -100,6 +104,18 @@ export function sanitizeContent(input: unknown): SiteContent {
       }),
       (j) => !!(j.title || j.company),
     ),
+    plans: list(
+      c.plans,
+      (o) => ({
+        kind: o.kind === "course" ? ("course" as const) : ("work" as const),
+        status: o.status === "next" ? ("next" as const) : ("now" as const),
+        title: str(o.title, 200),
+        org: str(o.org, 200),
+        when: str(o.when, 80),
+        detail: str(o.detail, 600),
+      }),
+      (x) => !!x.title,
+    ),
     degrees: list(
       c.degrees,
       (o) => ({ title: str(o.title, 200), school: str(o.school, 200), period: str(o.period, 80) }),
@@ -107,7 +123,7 @@ export function sanitizeContent(input: unknown): SiteContent {
     ),
     certifications: list(
       c.certifications,
-      (o) => ({ title: str(o.title, 200), org: str(o.org, 200), year: str(o.year, 20) }),
+      (o) => ({ title: str(o.title, 200), org: str(o.org, 200), year: str(o.year, 20), file: safeUrl(o.file) }),
       (d) => !!d.title,
     ),
     educationNote: str(c.educationNote, 500),
@@ -115,5 +131,14 @@ export function sanitizeContent(input: unknown): SiteContent {
     languages: list(c.languages, (o) => ({ name: str(o.name, 60), level: str(o.level, 60) }), (l) => !!l.name),
     countriesVisited: strList(c.countriesVisited, 100),
     contact: { heading: str(contact.heading, 200), text: str(contact.text, 500) },
+    bank: {
+      bankName: str(bank.bankName, 120),
+      accountName: str(bank.accountName, 120),
+      accountNumber: str(bank.accountNumber, 60),
+      branch: str(bank.branch, 120),
+      swift: str(bank.swift, 20),
+      note: str(bank.note, 500),
+      whatsapp: str(bank.whatsapp, 20).replace(/[^\d+]/g, ""),
+    },
   };
 }

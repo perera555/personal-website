@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { SiteContent } from "@/lib/default-content";
-import { saveSiteContent, type FormState } from "../actions";
+import type { Plan, SiteContent } from "@/lib/default-content";
+import { saveSiteContent, uploadFile, type FormState } from "../actions";
 
 /* ---------------- Small form building blocks ---------------- */
 
@@ -159,6 +159,62 @@ function ItemList<T>({
 
 const grid2 = "grid gap-4 sm:grid-cols-2";
 
+/** Upload a certificate (PDF or photo). It stays private: visitors must request a copy. */
+function CertificateFile({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    const fd = new FormData();
+    fd.set("file", file);
+    const res = await uploadFile(fd).catch(() => ({ error: "Upload failed — please try again." }) as const);
+    setBusy(false);
+    if ("url" in res && res.url) onChange(res.url);
+    else setError(res.error ?? "Upload failed.");
+  }
+
+  return (
+    <div className="rounded-lg border border-dashed border-border p-3">
+      <p className="text-xs font-medium text-muted">Certificate file (PDF or photo, under 3 MB) — private</p>
+      {value ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-emerald-600">✓ Uploaded</span>
+          <a href={value} target="_blank" className="rounded-md border border-border px-2 py-1 text-xs hover:bg-background">
+            Open ↗
+          </a>
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            className="rounded-md border border-border px-2 py-1 text-xs text-red-600 hover:bg-background"
+          >
+            Remove file
+          </button>
+        </div>
+      ) : null}
+      <input
+        type="file"
+        accept="application/pdf,image/png,image/jpeg,image/webp"
+        disabled={busy}
+        onChange={(e) => {
+          upload(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+        className="mt-2 block w-full text-xs file:mr-3 file:rounded-md file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-accent"
+      />
+      <p className="mt-1 text-xs text-muted">
+        {busy
+          ? "Uploading…"
+          : error
+            ? <span className="text-red-600">{error}</span>
+            : "Visitors see “Request a copy”. You decide who gets it, from Messages. Press Save after uploading."}
+      </p>
+    </div>
+  );
+}
+
 /* ---------------- The editor ---------------- */
 
 export function ContentEditor({ initial }: { initial: SiteContent }) {
@@ -251,7 +307,7 @@ export function ContentEditor({ initial }: { initial: SiteContent }) {
             label="CV file"
             value={p.cvFile}
             placeholder="/cv.pdf"
-            hint="Put the PDF in the public folder, then type its path. Empty = hide the button."
+            hint="Easier: upload your PDF in the CV tab instead. Only use this if the PDF is in the public folder."
             onChange={(v) => setProfile({ cvFile: v })}
           />
         </div>
@@ -326,6 +382,101 @@ export function ContentEditor({ initial }: { initial: SiteContent }) {
         />
       </Card>
 
+      <Card
+        title="Now & Next — work and courses"
+        description="Work or courses you are doing now, or planning for the future. Shown on your homepage and CV."
+      >
+        <ItemList
+          items={c.plans}
+          onChange={(plans) => setC({ ...c, plans })}
+          newItem={(): Plan => ({ kind: "course", status: "now", title: "", org: "", when: "", detail: "" })}
+          addLabel="Add work or course"
+          summary={(x) =>
+            x.title
+              ? `${x.status === "now" ? "Now" : "Future"} · ${x.kind === "course" ? "Course" : "Work"} · ${x.title}`
+              : ""
+          }
+          render={(x, set) => (
+            <>
+              <div className={grid2}>
+                <label className="block">
+                  <span className="text-xs font-medium text-muted">Type</span>
+                  <select
+                    value={x.kind}
+                    onChange={(e) => set({ ...x, kind: e.target.value === "work" ? "work" : "course" })}
+                    className={`${inputClass} mt-1`}
+                  >
+                    <option value="course">Course / study</option>
+                    <option value="work">Work / job / project</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-muted">When</span>
+                  <select
+                    value={x.status}
+                    onChange={(e) => set({ ...x, status: e.target.value === "next" ? "next" : "now" })}
+                    className={`${inputClass} mt-1`}
+                  >
+                    <option value="now">Now — doing it at the moment</option>
+                    <option value="next">Future — planned</option>
+                  </select>
+                </label>
+                <Field
+                  label={x.kind === "course" ? "Course name" : "Job or work title"}
+                  value={x.title}
+                  onChange={(v) => set({ ...x, title: v })}
+                />
+                <Field
+                  label={x.kind === "course" ? "Institute" : "Company"}
+                  value={x.org}
+                  onChange={(v) => set({ ...x, org: v })}
+                />
+                <Field
+                  label="Dates"
+                  value={x.when}
+                  placeholder={x.status === "now" ? "Jan 2026 – Jun 2026" : "Starting 2027"}
+                  onChange={(v) => set({ ...x, when: v })}
+                />
+              </div>
+              <Field label="Short description" multiline value={x.detail} onChange={(v) => set({ ...x, detail: v })} />
+              <p className="text-xs text-muted">
+                Finished? Move it to Experience or Diplomas &amp; certificates, then remove it here.
+              </p>
+            </>
+          )}
+        />
+      </Card>
+
+      <Card
+        title="Bank transfer details — for selling apps"
+        description="Shown on the page of each paid app, so buyers know where to send money."
+      >
+        <div className={grid2}>
+          <Field label="Bank name" value={c.bank.bankName} placeholder="Commercial Bank" onChange={(v) => setC({ ...c, bank: { ...c.bank, bankName: v } })} />
+          <Field label="Account name" value={c.bank.accountName} onChange={(v) => setC({ ...c, bank: { ...c.bank, accountName: v } })} />
+          <Field label="Account number" value={c.bank.accountNumber} onChange={(v) => setC({ ...c, bank: { ...c.bank, accountNumber: v } })} />
+          <Field label="Branch" value={c.bank.branch} onChange={(v) => setC({ ...c, bank: { ...c.bank, branch: v } })} />
+          <Field
+            label="WhatsApp number — buyers send their receipt here"
+            value={c.bank.whatsapp}
+            placeholder="0771234567"
+            onChange={(v) => setC({ ...c, bank: { ...c.bank, whatsapp: v } })}
+          />
+          <Field
+            label="SWIFT code (optional, for payments from abroad)"
+            value={c.bank.swift}
+            onChange={(v) => setC({ ...c, bank: { ...c.bank, swift: v } })}
+          />
+        </div>
+        <Field
+          label="Note for buyers (optional)"
+          multiline
+          value={c.bank.note}
+          placeholder="Please use your name as the payment reference."
+          onChange={(v) => setC({ ...c, bank: { ...c.bank, note: v } })}
+        />
+      </Card>
+
       <Card title="Degrees">
         <ItemList
           items={c.degrees}
@@ -349,7 +500,7 @@ export function ContentEditor({ initial }: { initial: SiteContent }) {
         <ItemList
           items={c.certifications}
           onChange={(certifications) => setC({ ...c, certifications })}
-          newItem={() => ({ title: "", org: "", year: "" })}
+          newItem={() => ({ title: "", org: "", year: "", file: "" })}
           addLabel="Add certificate"
           summary={(d) => [d.title, d.year].filter(Boolean).join(" · ")}
           render={(d, set) => (
@@ -359,6 +510,7 @@ export function ContentEditor({ initial }: { initial: SiteContent }) {
                 <Field label="Institute" value={d.org} onChange={(v) => set({ ...d, org: v })} />
                 <Field label="Year" value={d.year} onChange={(v) => set({ ...d, year: v })} />
               </div>
+              <CertificateFile value={d.file ?? ""} onChange={(file) => set({ ...d, file })} />
             </>
           )}
         />

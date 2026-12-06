@@ -9,12 +9,20 @@ import { getPublishedPosts, type Post } from "@/lib/posts";
 import { getSiteUrl, jsonLd, nameVariants } from "@/lib/site-url";
 import { platformLabel, SocialEmbed } from "@/components/social-embed";
 import { getLatestVideos, getSocialPosts, type SocialPost } from "@/lib/social";
+import { ProjectCard } from "@/components/project-card";
+import { getPublishedProjects, type Project } from "@/lib/projects";
+import { RequestCopy } from "@/components/request-copy";
 import { ContactForm } from "./contact-form";
 
 type C = { c: SiteContent };
 
 export default async function Home() {
-  const [c, posts, socialPosts] = await Promise.all([getContent(), getPublishedPosts(), getSocialPosts()]);
+  const [c, posts, socialPosts, projects] = await Promise.all([
+    getContent(),
+    getPublishedPosts(),
+    getSocialPosts(),
+    getPublishedProjects(),
+  ]);
   const videos = await getLatestVideos(c.profile.youtubeChannelId);
   // Newest YouTube videos (automatic) first, then posts added in /admin → Social
   const social: Pick<SocialPost, "platform" | "embedUrl" | "url">[] = [
@@ -32,8 +40,10 @@ export default async function Home() {
       <main className="flex-1">
         <Hero c={c} />
         {posts.length > 0 && <LatestPosts posts={posts} />}
+        <ProjectSections items={projects} />
         {social.length > 0 && <Social c={c} items={social.slice(0, 6)} />}
         <About c={c} />
+        {c.plans.length > 0 && <NowNext c={c} />}
         {c.experience.length > 0 && <Experience c={c} />}
         {(c.degrees.length > 0 || c.certifications.length > 0) && <Education c={c} />}
         {c.skillGroups.length > 0 && <Skills c={c} />}
@@ -179,11 +189,9 @@ function Hero({ c }: C) {
                   LinkedIn ↗
                 </a>
               )}
-              {p.cvFile && (
-                <a href={p.cvFile} download className={secondary}>
-                  Download CV
-                </a>
-              )}
+              <Link href="/cv" className={secondary}>
+                My CV
+              </Link>
             </div>
           </div>
 
@@ -291,6 +299,50 @@ function About({ c }: C) {
   );
 }
 
+function NowNext({ c }: C) {
+  const groups = [
+    { key: "now", label: "Now", hint: "What I'm doing at the moment", items: c.plans.filter((x) => x.status === "now") },
+    { key: "next", label: "Next", hint: "What I'm planning for the future", items: c.plans.filter((x) => x.status === "next") },
+  ].filter((g) => g.items.length > 0);
+  return (
+    <Section id="now" eyebrow="Now & Next" title="Current and future work & courses">
+      <div className={`grid gap-8 ${groups.length > 1 ? "md:grid-cols-2" : ""}`}>
+        {groups.map((g) => (
+          <div key={g.key}>
+            <div className="flex items-center gap-3">
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                  g.key === "now" ? "bg-emerald-500 text-white" : "bg-accent-soft text-accent"
+                }`}
+              >
+                {g.label}
+              </span>
+              <span className="text-sm text-muted">{g.hint}</span>
+            </div>
+            <ul className="mt-5 space-y-4">
+              {g.items.map((x, i) => (
+                <li key={i}>
+                  <TiltCard max={4} className="rounded-2xl border border-border bg-surface p-5 depth">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-mono text-[11px] uppercase tracking-[0.15em] text-accent">
+                        {x.kind === "course" ? "Course" : "Work"}
+                      </p>
+                      {x.when && <p className="shrink-0 font-mono text-[11px] text-muted">{x.when}</p>}
+                    </div>
+                    <h3 className="mt-2 font-display text-lg leading-snug font-semibold tracking-tight">{x.title}</h3>
+                    {x.org && <p className="text-sm text-accent">{x.org}</p>}
+                    {x.detail && <p className="mt-2 text-sm leading-relaxed text-muted">{x.detail}</p>}
+                  </TiltCard>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 function Experience({ c }: C) {
   return (
     <Section id="experience" index="03" eyebrow="Experience" title="Where I've worked">
@@ -354,6 +406,7 @@ function Education({ c }: C) {
                 <span>
                   <span className="font-medium">{cert.title}</span>
                   {cert.org && <span className="block text-xs text-muted">{cert.org}</span>}
+                  {cert.file && <RequestCopy title={cert.title} />}
                 </span>
                 <span className="shrink-0 font-mono text-xs text-muted">{cert.year}</span>
               </li>
@@ -417,6 +470,62 @@ function LatestPosts({ posts }: { posts: Post[] }) {
           ))}
         </div>
       )}
+    </Section>
+  );
+}
+
+function ProjectSections({ items }: { items: Project[] }) {
+  const free = items.filter((p) => p.kind === "app" && p.pricing === "free");
+  const paid = items.filter((p) => p.kind === "app" && p.pricing === "paid");
+  const projects = items.filter((p) => p.kind === "project");
+  return (
+    <>
+      {free.length > 0 && (
+        <Projects id="free-apps" eyebrow="Free apps" title="Free apps — download and use" items={free} anchor="#free" />
+      )}
+      {paid.length > 0 && (
+        <Projects id="buy-apps" eyebrow="Apps to buy" title="Apps you can buy" items={paid} anchor="#buy" />
+      )}
+      {projects.length > 0 && (
+        <Projects id="projects" eyebrow="Projects" title="Projects I've built" items={projects} anchor="#projects" />
+      )}
+    </>
+  );
+}
+
+function Projects({
+  id,
+  eyebrow,
+  title,
+  items,
+  anchor,
+}: {
+  id: string;
+  eyebrow: string;
+  title: string;
+  items: Project[];
+  anchor: string;
+}) {
+  const shown = items.slice(0, 3);
+  return (
+    <Section
+      id={id}
+      eyebrow={eyebrow}
+      title={title}
+      action={
+        <Link
+          href={`/projects${anchor}`}
+          className="rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-accent shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+        >
+          See all ({items.length}) →
+        </Link>
+      }
+    >
+      <div className="grid gap-5 md:grid-cols-3">
+        {shown.map((p) => (
+          <ProjectCard key={p.id} project={p} />
+        ))}
+      </div>
     </Section>
   );
 }
