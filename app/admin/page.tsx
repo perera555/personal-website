@@ -19,6 +19,10 @@ import {
 } from "../actions";
 import { formatUpdateDate, getUpdatesForAdmin, type AppUpdate } from "@/lib/updates";
 import { AddUpdateForm } from "./update-form";
+import { cvReaderConfigured, getCvDraft, type CvDraft } from "@/lib/cv-reader";
+import type { SiteContent } from "@/lib/default-content";
+import { applyCvDraft, discardCvDraft } from "../actions";
+import { RereadCvButton } from "./cv-form";
 import { AddSocialForm } from "./social-form";
 import { formatDate, getAllPostsForAdmin, type Post } from "@/lib/posts";
 import { ContentEditor } from "./content-editor";
@@ -55,7 +59,7 @@ async function AdminGate({ searchParams }: Pick<PageProps<"/admin">, "searchPara
   if (!(await isAdmin())) return <LoginForm />;
 
   const { tab, post: postId, project: projectId, created } = await searchParams;
-  const [content, messages, posts, social, projects, cv, updates] = await Promise.all([
+  const [content, messages, posts, social, projects, cv, updates, cvDraft] = await Promise.all([
     getContent(),
     getMessages(),
     getAllPostsForAdmin(),
@@ -63,6 +67,7 @@ async function AdminGate({ searchParams }: Pick<PageProps<"/admin">, "searchPara
     getAllProjectsForAdmin(),
     getCvInfo(),
     getUpdatesForAdmin(),
+    getCvDraft(),
   ]);
   const unread = messages.filter((m) => !m.read).length;
   const active =
@@ -84,7 +89,7 @@ async function AdminGate({ searchParams }: Pick<PageProps<"/admin">, "searchPara
   if (active === "content") body = <ContentEditor initial={content} />;
   else if (active === "updates") body = <UpdatesAdmin updates={updates} today={new Date().toISOString().slice(0, 10)} />;
   else if (active === "messages") body = <Messages messages={messages} />;
-  else if (active === "cv") body = <CvAdmin cv={cv} />;
+  else if (active === "cv") body = <CvAdmin cv={cv} draft={cvDraft} content={content} canRead={cvReaderConfigured()} />;
   else if (active === "social") body = <SocialAdmin posts={social} hasYouTube={!!content.profile.youtubeChannelId} />;
   else if (active === "projects") {
     if (typeof projectId === "string") {
@@ -362,7 +367,17 @@ function SocialAdmin({ posts, hasYouTube }: { posts: SocialPost[]; hasYouTube: b
   );
 }
 
-function CvAdmin({ cv }: { cv: CvInfo | null }) {
+function CvAdmin({
+  cv,
+  draft,
+  content,
+  canRead,
+}: {
+  cv: CvInfo | null;
+  draft: CvDraft | null;
+  content: SiteContent;
+  canRead: boolean;
+}) {
   return (
     <div className="space-y-6">
       <div>
@@ -400,13 +415,157 @@ function CvAdmin({ cv }: { cv: CvInfo | null }) {
         )}
       </div>
 
-      <CvUploadForm hasCv={!!cv} />
+      <CvUploadForm hasCv={!!cv} canRead={canRead} />
+
+      {cv && canRead && !draft && <RereadCvButton />}
+      {!canRead && (
+        <p className="rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
+          To update your website details automatically from your CV, add <code>ANTHROPIC_API_KEY</code> in Vercel → Settings →
+          Environment Variables (and in <code>.env.local</code> on your computer), then redeploy.
+        </p>
+      )}
+
+      {draft && <CvDraftReview draft={draft} current={content} />}
 
       <a href="/cv" target="_blank" className="inline-block text-sm font-medium text-accent hover:underline">
         View your CV page ↗
       </a>
     </div>
   );
+}
+
+function CvDraftReview({ draft, current }: { draft: CvDraft; current: SiteContent }) {
+  const d = draft.details;
+  const rows: { label: string; now: number | string; next: number | string; kept: boolean }[] = [
+    { label: "Jobs (experience)", now: current.experience.length, next: d.experience.length, kept: d.experience.length === 0 },
+    { label: "Degrees", now: current.degrees.length, next: d.degrees.length, kept: d.degrees.length === 0 },
+    { label: "Diplomas & certificates", now: current.certifications.length, next: d.certifications.length, kept: d.certifications.length === 0 },
+    { label: "Skill groups", now: current.skillGroups.length, next: d.skillGroups.length, kept: d.skillGroups.length === 0 },
+    { label: "Languages", now: current.languages.length, next: d.languages.length, kept: d.languages.length === 0 },
+    { label: "About paragraphs", now: current.about.paragraphs.length, next: d.aboutParagraphs.length, kept: d.aboutParagraphs.length === 0 },
+  ];
+  const btn = "rounded-xl px-5 py-2 text-sm font-medium transition hover:-translate-y-0.5";
+  return (
+    <section className="space-y-5 rounded-2xl border-2 border-accent/40 bg-surface/90 p-5 backdrop-blur depth sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-xl font-semibold tracking-tight">Details read from your CV</h2>
+          <p className="mt-1 text-sm text-muted">
+            From {draft.fileName} · {new Date(draft.createdAt).toLocaleString("en-AU")}. Not on the website yet — check, then apply.
+            Your name, email, links, photo and bank details are never changed.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <form action={applyCvDraft}>
+            <button className={`${btn} bg-linear-to-br from-accent to-accent/75 text-background shadow-lg shadow-accent/25`}>
+              Apply to website
+            </button>
+          </form>
+          <form action={discardCvDraft}>
+            <button className={`${btn} border border-border`}>Discard</button>
+          </form>
+        </div>
+      </div>
+
+      <table className="w-full text-left text-sm">
+        <thead className="text-xs text-muted">
+          <tr>
+            <th className="py-1 font-medium">Section</th>
+            <th className="py-1 font-medium">Now</th>
+            <th className="py-1 font-medium">From CV</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label} className="border-t border-border">
+              <td className="py-1.5">{r.label}</td>
+              <td className="py-1.5 text-muted">{r.now}</td>
+              <td className="py-1.5">{r.kept ? <span className="text-muted">not in CV — kept</span> : r.next}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {d.tagline && (
+        <div>
+          <SideTitle>Summary</SideTitle>
+          <p className="mt-1 text-sm">{d.tagline}</p>
+        </div>
+      )}
+      {d.aboutParagraphs.length > 0 && (
+        <div>
+          <SideTitle>About me</SideTitle>
+          <div className="mt-1 space-y-2 text-sm text-muted">
+            {d.aboutParagraphs.map((p, i) => (
+              <p key={i}>{p}</p>
+            ))}
+          </div>
+        </div>
+      )}
+      {d.experience.length > 0 && (
+        <div>
+          <SideTitle>Experience</SideTitle>
+          <ul className="mt-2 space-y-3 text-sm">
+            {d.experience.map((j, i) => (
+              <li key={i}>
+                <p className="font-medium">
+                  {j.title} <span className="font-normal text-muted">· {j.company}{j.location && `, ${j.location}`} · {j.period}</span>
+                </p>
+                <ul className="mt-1 list-disc pl-5 text-muted">
+                  {j.points.map((p, k) => (
+                    <li key={k}>{p}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(d.degrees.length > 0 || d.certifications.length > 0) && (
+        <div>
+          <SideTitle>Education</SideTitle>
+          <ul className="mt-2 space-y-1 text-sm">
+            {d.degrees.map((x, i) => (
+              <li key={`d${i}`}>
+                <span className="font-medium">{x.title}</span> <span className="text-muted">· {x.school} · {x.period}</span>
+              </li>
+            ))}
+            {d.certifications.map((x, i) => (
+              <li key={`c${i}`} className="text-muted">
+                {x.title}
+                {x.org && ` — ${x.org}`}
+                {x.year && ` (${x.year})`}
+              </li>
+            ))}
+          </ul>
+          {d.educationNote && <p className="mt-1 text-xs text-muted">{d.educationNote}</p>}
+        </div>
+      )}
+      {d.skillGroups.length > 0 && (
+        <div>
+          <SideTitle>Skills</SideTitle>
+          <ul className="mt-2 space-y-1 text-sm">
+            {d.skillGroups.map((g, i) => (
+              <li key={i}>
+                <span className="font-medium">{g.name}:</span> <span className="text-muted">{g.skills.join(", ")}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {d.languages.length > 0 && (
+        <p className="text-sm">
+          <span className="font-medium">Languages:</span>{" "}
+          <span className="text-muted">{d.languages.map((l) => `${l.name} (${l.level})`).join(", ")}</span>
+        </p>
+      )}
+      <p className="text-xs text-muted">After applying you can still fine-tune anything in the Content tab.</p>
+    </section>
+  );
+}
+
+function SideTitle({ children }: { children: React.ReactNode }) {
+  return <h3 className="font-mono text-[11px] uppercase tracking-[0.15em] text-accent">{children}</h3>;
 }
 
 function ProjectList({ projects }: { projects: Project[] }) {

@@ -6,10 +6,12 @@ import { checkPassword, endSession, isAdmin, isPasswordConfigured, startSession 
 import { addMessage, CONTENT_TAG, getContent, sanitizeContent, saveContent, updateMessages } from "@/lib/content";
 import { POSTS_TAG, removePost, upsertPost } from "@/lib/posts";
 import { FILE_MAX_BYTES, removeUpload, saveUpload } from "@/lib/files";
-import { CV_MAX_BYTES, CV_TAG, removeCv, saveCv } from "@/lib/cv";
+import { CV_MAX_BYTES, CV_TAG, getCvFile, removeCv, saveCv } from "@/lib/cv";
 import { getProjectForPurchase, PROJECTS_TAG, removeProject, upsertProject } from "@/lib/projects";
 import { addSocialPost, parseSocialLink, removeSocialPost, SOCIAL_TAG } from "@/lib/social";
 import { addUpdate, removeUpdate, safeLink, setUpdatePublished, UPDATES_TAG } from "@/lib/updates";
+import Anthropic from "@anthropic-ai/sdk";
+import { applyCvDetails, clearCvDraft, cvReaderConfigured, getCvDraft, readCvDetails, saveCvDraft } from "@/lib/cv-reader";
 
 export type FormState = { ok?: boolean; error?: string; message?: string; saved?: string };
 
@@ -238,19 +240,69 @@ export async function uploadCv(_prev: FormState, formData: FormData): Promise<Fo
   if (bytes.subarray(0, 4).toString("latin1") !== "%PDF") return { error: "Please upload a PDF file." };
 
   const name = file.name.replace(/[^\w.\- ]+/g, "").slice(0, 100) || "cv.pdf";
+  const fileName = name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf`;
   try {
-    await saveCv(name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf`, bytes, new Date().toISOString());
+    await saveCv(fileName, bytes, new Date().toISOString());
   } catch {
     return { error: "Saving failed — please try again." };
   }
   updateTag(CV_TAG);
+
+  // Read the details from the new CV; they wait as a draft until "Apply to website" is pressed.
+  const read = await readCvIntoDraft(fileName, bytes);
   refresh();
-  return { ok: true, message: "Your CV is uploaded and showing on your website." };
+  return read.error
+    ? { ok: true, message: `Your CV PDF is uploaded. ${read.error}` }
+    : { ok: true, message: "Your CV is uploaded and your details were read. Check them below, then press “Apply to website”." };
+}
+
+async function readCvIntoDraft(fileName: string, bytes: Buffer): Promise<{ error?: string }> {
+  if (!cvReaderConfigured()) {
+    return { error: "To update your details from the CV automatically, add ANTHROPIC_API_KEY in Vercel (and .env.local)." };
+  }
+  try {
+    const details = await readCvDetails(bytes);
+    await saveCvDraft({ fileName, createdAt: new Date().toISOString(), details });
+    return {};
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) return { error: "Reading the CV failed: the ANTHROPIC_API_KEY is not valid." };
+    if (e instanceof Anthropic.RateLimitError) return { error: "Reading the CV is busy right now — press “Read details again” in a minute." };
+    if (e instanceof Anthropic.APIError) return { error: `Reading the CV failed (error ${e.status}). Press “Read details again” to retry.` };
+    return { error: e instanceof Error ? e.message : "Reading the CV failed. Press “Read details again” to retry." };
+  }
+}
+
+/** Reads the details again from the CV already uploaded. */
+export async function rereadCv(_prev: FormState, _formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const cv = await getCvFile();
+  if (!cv) return { error: "Upload your CV first." };
+  const read = await readCvIntoDraft(cv.info.fileName, cv.bytes);
+  refresh();
+  return read.error ? { error: read.error } : { ok: true, message: "Details read. Check them below, then press “Apply to website”." };
+}
+
+/** Puts the CV's details on the website (all public pages update). */
+export async function applyCvDraft() {
+  await requireAdmin();
+  const draft = await getCvDraft();
+  if (!draft) return;
+  await saveContent(sanitizeContent(applyCvDetails(await getContent(), draft.details)));
+  await clearCvDraft();
+  updateTag(CONTENT_TAG);
+  refresh();
+}
+
+export async function discardCvDraft() {
+  await requireAdmin();
+  await clearCvDraft();
+  refresh();
 }
 
 export async function deleteCv() {
   await requireAdmin();
   await removeCv();
+  await clearCvDraft();
   updateTag(CV_TAG);
   refresh();
 }
