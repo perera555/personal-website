@@ -9,6 +9,7 @@ import { FILE_MAX_BYTES, removeUpload, saveUpload } from "@/lib/files";
 import { CV_MAX_BYTES, CV_TAG, removeCv, saveCv } from "@/lib/cv";
 import { getProjectForPurchase, PROJECTS_TAG, removeProject, upsertProject } from "@/lib/projects";
 import { addSocialPost, parseSocialLink, removeSocialPost, SOCIAL_TAG } from "@/lib/social";
+import { addUpdate, removeUpdate, safeLink, setUpdatePublished, UPDATES_TAG } from "@/lib/updates";
 
 export type FormState = { ok?: boolean; error?: string; message?: string; saved?: string };
 
@@ -284,6 +285,51 @@ export async function deleteSocialLink(formData: FormData) {
   await requireAdmin();
   await removeSocialPost(String(formData.get("id")));
   updateTag(SOCIAL_TAG);
+  refresh();
+}
+
+/* ---------------- App updates ---------------- */
+
+export async function addAppUpdate(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const field = (name: string, max: number) => String(formData.get(name) ?? "").trim().slice(0, max);
+  const title = field("title", 150);
+  const message = field("message", 2000);
+  const rawLink = field("link", 500);
+  const link = safeLink(rawLink);
+  const date = field("date", 10);
+  if (!title) return { error: "Please add a title." };
+  if (rawLink && !link) return { error: "The link must start with https:// or / (for a page on this site)." };
+  try {
+    await addUpdate({
+      id: crypto.randomUUID(),
+      title,
+      message,
+      version: field("version", 40),
+      link,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : new Date().toISOString().slice(0, 10),
+      published: formData.get("published") === "on",
+      createdAt: new Date().toISOString(),
+    });
+  } catch {
+    return { error: "Saving failed — please try again." };
+  }
+  updateTag(UPDATES_TAG);
+  refresh();
+  return { ok: true, message: formData.get("published") === "on" ? "Update published on the website." : "Saved as hidden (draft)." };
+}
+
+export async function toggleAppUpdate(formData: FormData) {
+  await requireAdmin();
+  await setUpdatePublished(String(formData.get("id")), formData.get("publish") === "1");
+  updateTag(UPDATES_TAG);
+  refresh();
+}
+
+export async function deleteAppUpdate(formData: FormData) {
+  await requireAdmin();
+  await removeUpdate(String(formData.get("id")));
+  updateTag(UPDATES_TAG);
   refresh();
 }
 

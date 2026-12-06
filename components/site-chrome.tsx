@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { AppUpdatesButton } from "@/components/app-updates-button";
 import { DesktopNav, MobileMenu } from "@/components/main-nav";
 import type { SiteContent } from "@/lib/default-content";
 import { displayName, professionalTitle } from "@/lib/identity";
@@ -69,16 +70,7 @@ export function SiteHeader({ c }: { c: SiteContent }) {
         <DesktopNav />
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <Link
-            href="/projects"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/30 bg-accent-soft px-3 py-1.5 text-sm font-medium text-accent shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:px-4 sm:py-2"
-          >
-            <span aria-hidden className="relative flex size-2">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />
-              <span className="relative inline-flex size-2 rounded-full bg-accent" />
-            </span>
-            App updates
-          </Link>
+          <AppUpdatesButton />
           <Link
             href="/contact"
             className="hidden shrink-0 rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background shadow-sm transition hover:-translate-y-0.5 hover:shadow-md lg:inline-block"
@@ -151,10 +143,7 @@ export function SiteFooter({ c }: { c: SiteContent }) {
           </p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {p.locations.length > 0 && <span>{p.locations.join(" · ")}</span>}
-            {/* Login for you (the owner). Visitors can't do anything there without the password. */}
-            <Link href="/admin" rel="nofollow" className="opacity-60 hover:text-foreground hover:opacity-100">
-              🔒 Admin login
-            </Link>
+            {/* No public admin link: the owner opens /admin directly. */}
           </div>
         </Container>
       </div>

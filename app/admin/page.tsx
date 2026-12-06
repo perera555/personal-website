@@ -7,7 +7,18 @@ import { getContent, getMessages, type Message } from "@/lib/content";
 import { platformLabel, SocialEmbed } from "@/components/social-embed";
 import { TiltCard } from "@/components/tilt-card";
 import { getSocialPostsForAdmin, type SocialPost } from "@/lib/social";
-import { decideRequest, deleteCv, deleteMessage, deleteSocialLink, logout, markMessageRead } from "../actions";
+import {
+  decideRequest,
+  deleteAppUpdate,
+  deleteCv,
+  deleteMessage,
+  deleteSocialLink,
+  logout,
+  markMessageRead,
+  toggleAppUpdate,
+} from "../actions";
+import { formatUpdateDate, getUpdatesForAdmin, type AppUpdate } from "@/lib/updates";
+import { AddUpdateForm } from "./update-form";
 import { AddSocialForm } from "./social-form";
 import { formatDate, getAllPostsForAdmin, type Post } from "@/lib/posts";
 import { ContentEditor } from "./content-editor";
@@ -44,20 +55,34 @@ async function AdminGate({ searchParams }: Pick<PageProps<"/admin">, "searchPara
   if (!(await isAdmin())) return <LoginForm />;
 
   const { tab, post: postId, project: projectId, created } = await searchParams;
-  const [content, messages, posts, social, projects, cv] = await Promise.all([
+  const [content, messages, posts, social, projects, cv, updates] = await Promise.all([
     getContent(),
     getMessages(),
     getAllPostsForAdmin(),
     getSocialPostsForAdmin(),
     getAllProjectsForAdmin(),
     getCvInfo(),
+    getUpdatesForAdmin(),
   ]);
   const unread = messages.filter((m) => !m.read).length;
   const active =
-    tab === "messages" ? "messages" : tab === "blog" ? "blog" : tab === "social" ? "social" : tab === "projects" ? "projects" : tab === "cv" ? "cv" : "content";
+    tab === "messages"
+      ? "messages"
+      : tab === "blog"
+        ? "blog"
+        : tab === "social"
+          ? "social"
+          : tab === "projects"
+            ? "projects"
+            : tab === "cv"
+              ? "cv"
+              : tab === "updates"
+                ? "updates"
+                : "content";
 
   let body: React.ReactNode;
   if (active === "content") body = <ContentEditor initial={content} />;
+  else if (active === "updates") body = <UpdatesAdmin updates={updates} today={new Date().toISOString().slice(0, 10)} />;
   else if (active === "messages") body = <Messages messages={messages} />;
   else if (active === "cv") body = <CvAdmin cv={cv} />;
   else if (active === "social") body = <SocialAdmin posts={social} hasYouTube={!!content.profile.youtubeChannelId} />;
@@ -132,6 +157,9 @@ async function AdminGate({ searchParams }: Pick<PageProps<"/admin">, "searchPara
             <Link href="/admin?tab=cv" className={tabClass(active === "cv")}>
               CV
             </Link>
+            <Link href="/admin?tab=updates" className={tabClass(active === "updates")}>
+              Updates
+            </Link>
             <Link href="/admin?tab=social" className={tabClass(active === "social")}>
               Social
             </Link>
@@ -180,6 +208,77 @@ async function AdminGate({ searchParams }: Pick<PageProps<"/admin">, "searchPara
         </div>
         <div className="mx-auto max-w-4xl">{body}</div>
       </main>
+    </div>
+  );
+}
+
+function UpdatesAdmin({ updates, today }: { updates: AppUpdate[]; today: string }) {
+  const live = updates.filter((u) => u.published).length;
+  const small =
+    "rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium shadow-sm transition hover:-translate-y-0.5 hover:shadow-md";
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-semibold tracking-tight">App updates</h1>
+          <p className="mt-1 text-sm text-muted">
+            News about your apps for visitors. Published updates appear on the{" "}
+            <a href="/updates" target="_blank" className="text-accent hover:underline">
+              Updates page ↗
+            </a>
+            , and the “App updates” button shows at the top of the website while at least one is published.
+          </p>
+        </div>
+        <p className="text-sm text-muted">
+          {live} published · {updates.length - live} hidden
+        </p>
+      </div>
+
+      <AddUpdateForm today={today} />
+
+      {updates.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted">
+          No updates yet. The “App updates” button stays hidden until you publish one.
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {updates.map((u) => (
+            <li key={u.id} className="rounded-2xl border border-border bg-surface/90 p-5 backdrop-blur depth">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                        u.published ? "bg-emerald-600 text-white" : "bg-border text-muted"
+                      }`}
+                    >
+                      {u.published ? "Published" : "Hidden"}
+                    </span>
+                    <span className="font-mono text-xs text-muted">
+                      {formatUpdateDate(u.date)}
+                      {u.version && ` · ${u.version}`}
+                    </span>
+                  </p>
+                  <p className="mt-2 font-medium">{u.title}</p>
+                  {u.message && <p className="mt-1 line-clamp-3 text-sm whitespace-pre-line text-muted">{u.message}</p>}
+                  {u.link && <p className="mt-1 truncate text-xs text-accent">{u.link}</p>}
+                </div>
+                <div className="flex gap-2">
+                  <form action={toggleAppUpdate}>
+                    <input type="hidden" name="id" value={u.id} />
+                    <input type="hidden" name="publish" value={u.published ? "0" : "1"} />
+                    <button className={small}>{u.published ? "Hide" : "Publish"}</button>
+                  </form>
+                  <form action={deleteAppUpdate}>
+                    <input type="hidden" name="id" value={u.id} />
+                    <button className={`${small} text-red-600`}>Delete</button>
+                  </form>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

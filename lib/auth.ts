@@ -4,10 +4,11 @@ import { connection } from "next/server";
 
 // Simple single-user admin login.
 // The password comes from the ADMIN_PASSWORD environment variable (.env.local).
-// After login, the browser gets a signed, httpOnly cookie valid for 7 days.
+// After login, the browser gets a signed, httpOnly session cookie. It is deleted when
+// the browser closes and stops working after 2 hours, so the password is asked again.
 
 const COOKIE = "admin_session";
-const MAX_AGE = 60 * 60 * 24 * 7; // 7 days in seconds
+const MAX_AGE = 60 * 60 * 2; // 2 hours in seconds
 
 function secret() {
   const pw = process.env.ADMIN_PASSWORD;
@@ -44,9 +45,10 @@ export async function startSession() {
   (await cookies()).set(COOKIE, `${expires}.${sign(expires, key)}`, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    sameSite: "strict",
     path: "/",
-    maxAge: MAX_AGE,
+    // No maxAge: a browser-session cookie, removed when the browser is closed.
+    // The signed expiry inside the cookie still ends the login after 2 hours.
   });
 }
 
