@@ -167,7 +167,7 @@ function Hero({ c }: C) {
               </p>
             )}
             <h1 className="mt-6 font-display text-5xl leading-[1.02] font-semibold tracking-tight text-balance sm:text-7xl">
-              {p.name}
+              {p.shortName || p.name}
             </h1>
             <p className="mt-5 text-lg font-medium text-accent sm:text-xl">
               {[p.role, p.company].filter(Boolean).join(" · ")}
