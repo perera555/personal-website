@@ -22,9 +22,9 @@ const fraunces = Fraunces({
 
 export async function generateMetadata(): Promise<Metadata> {
   const { profile } = await getContent();
-  const names = nameVariants(profile.name, profile.shortName);
-  const title = `${profile.name}${profile.role ? ` — ${profile.role}` : ""} | Personal Website & Blog`;
-  const description = `${profile.name} (${names.slice(1).join(", ")}): ${profile.tagline}`;
+  const displayName = profile.shortName || profile.name;
+const title = `${displayName} - IT Director & Technology Professional`;
+const description = `Meet ${displayName} (${profile.name}), an IT Director and technology professional with over 15 years of experience in IT administration, banking operations, data management and business leadership across Sri Lanka and Australia.`;
   return {
     metadataBase: new URL(getSiteUrl()),
     title: { default: title, template: `%s — ${profile.shortName || profile.name}` },
@@ -32,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: profile.name,
     authors: [{ name: profile.name, url: getSiteUrl() }],
     creator: profile.name,
-    keywords: [...names, profile.role, profile.company, "personal website", "blog", ...profile.locations].filter(Boolean),
+    keywords: [...nameVariants(profile.name, profile.shortName), profile.role, profile.company, "personal website", "blog", ...profile.locations].filter(Boolean),
     alternates: { canonical: "/" },
     openGraph: {
       title,
