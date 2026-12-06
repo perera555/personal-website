@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Breadcrumbs } from "@/components/page-header";
 import { PriceBadge, ProjectCard } from "@/components/project-card";
 import { BankDetails } from "@/components/bank-details";
 import { BuyForm } from "@/components/buy-form";
@@ -33,8 +34,9 @@ export async function generateMetadata({ params }: PageProps<"/projects/[slug]">
       description: p.summary,
       type: "website",
       url: `/projects/${p.slug}`,
-      ...(p.cover ? { images: [p.cover] } : {}),
+      images: [p.cover || "/opengraph-image"],
     },
+    twitter: { card: "summary_large_image", title: p.title, description: p.summary, images: [p.cover || "/opengraph-image"] },
   };
 }
 
@@ -43,7 +45,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
   return (
     <>
       <SiteHeader c={c} />
-      <main className="relative flex-1 overflow-hidden">
+      <main id="main" className="relative flex-1 overflow-hidden">
         <div aria-hidden className="glow -top-48 left-1/4 size-[30rem] opacity-40" />
         <Suspense fallback={<Container className="py-24 text-center text-muted">Loading…</Container>}>
           <Detail params={params} author={c.profile.name} bank={c.bank} />
@@ -93,9 +95,12 @@ async function Detail({
     <article className="relative">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(schema)} />
       <Container className="max-w-3xl py-14 sm:py-20">
-        <Link href="/projects" className="text-sm text-muted hover:text-accent">
-          ← All apps &amp; projects
-        </Link>
+        <Breadcrumbs
+          items={[
+            { name: "Projects & Portfolio", href: "/projects" },
+            { name: p.title, href: `/projects/${p.slug}` },
+          ]}
+        />
 
         <header className="rise mt-8">
           <div className="flex flex-wrap items-center gap-2">
@@ -187,7 +192,7 @@ async function Detail({
           <p className="font-display text-xl font-semibold">Share this {p.kind === "app" ? "app" : "project"}</p>
           <p className="mt-1 text-sm text-muted">
             Know someone who&apos;d like it? Send it their way — or{" "}
-            <Link href="/#contact" className="text-accent hover:underline">
+            <Link href="/contact" className="text-accent hover:underline">
               ask me a question
             </Link>
             .

@@ -4,14 +4,17 @@ import { getContent } from "@/lib/content";
 import { getCvInfo } from "@/lib/cv";
 import { RequestCopy } from "@/components/request-copy";
 import { PrintButton } from "./print-button";
+import { Breadcrumbs } from "@/components/page-header";
+import { pageMetadata, professionalTitle } from "@/lib/identity";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { profile } = await getContent();
-  return {
-    title: `CV — ${profile.name}`,
-    description: `Curriculum vitae of ${profile.name}, ${profile.role}. ${profile.tagline}`,
-    alternates: { canonical: "/cv" },
-  };
+  return pageMetadata({
+    profile,
+    path: "/cv",
+    title: "Curriculum Vitae (CV)",
+    description: `Curriculum vitae of ${profile.name}, ${professionalTitle(profile)}: career history, education, certificates and skills.`,
+  });
 }
 
 const btn =
@@ -37,11 +40,12 @@ export default async function CvPage() {
       <div className="print:hidden">
         <SiteHeader c={c} />
       </div>
-      <main className="relative flex-1 overflow-hidden">
+      <main id="main" className="relative flex-1 overflow-hidden">
         <div aria-hidden className="glow -top-48 left-1/3 size-[30rem] opacity-40 print:hidden" />
-        <Container className="relative max-w-4xl py-12 sm:py-16 print:max-w-none print:p-0">
+        <Container className="relative max-w-4xl pt-10 pb-12 sm:pb-16 print:max-w-none print:p-0">
+          <Breadcrumbs items={[{ name: "CV", href: "/cv" }]} />
           {/* Buttons — hidden when printing */}
-          <div className="rise flex flex-wrap items-center justify-between gap-4 print:hidden">
+          <div className="rise mt-8 flex flex-wrap items-center justify-between gap-4 print:hidden">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">Curriculum vitae</p>
               <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">My CV</h1>
@@ -66,7 +70,7 @@ export default async function CvPage() {
             <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">{p.name}</h2>
-                <p className="mt-1 text-lg font-medium text-accent">{[p.role, p.company].filter(Boolean).join(" · ")}</p>
+                <p className="mt-1 text-lg font-medium text-accent">{[professionalTitle(p), p.company].filter(Boolean).join(" · ")}</p>
               </div>
               <ul className="space-y-0.5 text-sm text-muted sm:text-right">
                 {p.email && (

@@ -67,7 +67,7 @@ export const defaultContent: SiteContent = {
     name: "Thamara Dhanushka Perera",
     shortName: "Dhanushka Perera",
     initials: "DP",
-    role: "Director – IT",
+    role: "IT Director & Technology Professional",
     company: "Gazelle Key International (Pvt) Ltd",
     locations: ["Melbourne, Australia", "Colombo, Sri Lanka"],
     email: "thamaradhanushkaperera@gmail.com",

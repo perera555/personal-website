@@ -5,16 +5,17 @@ import { ProjectCard } from "@/components/project-card";
 import { Container, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { getContent } from "@/lib/content";
 import { getPublishedProjects, type Project } from "@/lib/projects";
+import { Breadcrumbs } from "@/components/page-header";
+import { displayName, pageMetadata, professionalTitle } from "@/lib/identity";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { profile } = await getContent();
-  const name = profile.shortName || profile.name;
-  return {
-    title: { absolute: `Apps & Projects by ${name}` },
-    description: `Free and paid apps, and projects built by ${profile.name}.`,
-    alternates: { canonical: "/projects" },
-    openGraph: { title: `Apps & Projects by ${name}`, type: "website", url: "/projects" },
-  };
+  return pageMetadata({
+    profile,
+    path: "/projects",
+    title: "Projects & Portfolio",
+    description: `Projects, apps and portfolio work by ${displayName(profile)} (${profile.name}), ${professionalTitle(profile)}.`,
+  });
 }
 
 export default async function ProjectsPage() {
@@ -26,10 +27,11 @@ export default async function ProjectsPage() {
   return (
     <>
       <SiteHeader c={c} />
-      <main className="relative flex-1 overflow-hidden">
+      <main id="main" className="relative flex-1 overflow-hidden">
         <div aria-hidden className="glow -top-48 left-1/3 size-[30rem] opacity-50" />
-        <Container className="relative py-16 sm:py-24">
-          <div className="rise max-w-2xl">
+        <Container className="relative pt-10 pb-16 sm:pb-24">
+          <Breadcrumbs items={[{ name: "Projects & Portfolio", href: "/projects" }]} />
+          <div className="rise mt-10 max-w-2xl">
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">
               {apps.length} {apps.length === 1 ? "app" : "apps"} · {projects.length}{" "}
               {projects.length === 1 ? "project" : "projects"}
@@ -82,7 +84,7 @@ export default async function ProjectsPage() {
             <p className="font-display text-xl font-semibold">Need an app or website made for you?</p>
             <p className="mt-1 text-sm text-muted">
               Tell me what you need, or ask any question about my apps.{" "}
-              <Link href="/#contact" className="text-accent hover:underline">
+              <Link href="/contact" className="text-accent hover:underline">
                 Send me a message
               </Link>
               .

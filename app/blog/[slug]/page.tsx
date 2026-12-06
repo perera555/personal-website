@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Breadcrumbs } from "@/components/page-header";
 import { PostCard } from "@/components/post-card";
 import { ShareButtons } from "@/components/share-buttons";
 import { Container, SiteFooter, SiteHeader } from "@/components/site-chrome";
@@ -37,6 +38,7 @@ export async function generateMetadata({ params }: PageProps<"/blog/[slug]">): P
       tags: post.tags,
       ...(post.cover ? { images: [post.cover] } : {}),
     },
+    twitter: { card: "summary_large_image", title: post.title, description: post.excerpt, ...(post.cover ? { images: [post.cover] } : {}) },
   };
 }
 
@@ -45,7 +47,7 @@ export default async function PostPage({ params }: PageProps<"/blog/[slug]">) {
   return (
     <>
       <SiteHeader c={c} />
-      <main className="relative flex-1 overflow-hidden">
+      <main id="main" className="relative flex-1 overflow-hidden">
         <div aria-hidden className="glow -top-48 left-1/4 size-[30rem] opacity-40" />
         <Suspense fallback={<Container className="py-24 text-center text-muted">Loading…</Container>}>
           <Article params={params} author={c.profile.name} initials={c.profile.initials} />
@@ -85,9 +87,12 @@ async function Article({
     <article className="relative">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(schema)} />
       <Container className="max-w-3xl py-14 sm:py-20">
-        <Link href="/blog" className="text-sm text-muted hover:text-accent">
-          ← All posts
-        </Link>
+        <Breadcrumbs
+          items={[
+            { name: "Blog", href: "/blog" },
+            { name: post.title, href: `/blog/${post.slug}` },
+          ]}
+        />
         <header className="rise mt-8">
           {post.tags.length > 0 && (
             <ul className="flex flex-wrap gap-1.5">
@@ -131,7 +136,7 @@ async function Article({
           <p className="font-display text-xl font-semibold">Enjoyed this post? Share it.</p>
           <p className="mt-1 text-sm text-muted">
             Know someone who&apos;d find it useful? Send it their way — or{" "}
-            <Link href="/#contact" className="text-accent hover:underline">
+            <Link href="/contact" className="text-accent hover:underline">
               get in touch
             </Link>
             .

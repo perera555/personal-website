@@ -1,13 +1,15 @@
+import { MAIN_DOMAIN } from "./identity";
+
 /**
- * The public address of the website, used for Google (sitemap, canonical links)
- * and for share previews. Set SITE_URL once you have your own domain.
- * On Vercel, it falls back to the project's production address automatically.
+ * The public address of the website, used for Google (sitemap, canonical links,
+ * structured data) and for share previews. SITE_URL can override it; otherwise
+ * it is always the main domain, so no page ever points search engines to a
+ * *.vercel.app preview address.
  */
 export function getSiteUrl() {
-  const fromEnv =
-    process.env.SITE_URL ??
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined);
-  return (fromEnv ?? "http://localhost:3000").replace(/\/+$/, "");
+  const fromEnv = process.env.SITE_URL?.trim();
+  const url = fromEnv && /^https?:\/\/[^\s/]+/i.test(fromEnv) ? fromEnv : MAIN_DOMAIN;
+  return url.replace(/\/+$/, "");
 }
 
 /** Every way people might search for the name, e.g. "Dhanushka Perera", "Thamara Perera". */

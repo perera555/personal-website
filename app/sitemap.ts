@@ -9,8 +9,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [posts, projects] = await Promise.all([getPublishedPosts(), getPublishedProjects()]);
   const latest = posts[0]?.updatedAt;
 
+  const profilePaths = ["/about", "/experience", "/skills", "/it-technology", "/business-leadership", "/companies", "/education", "/contact"];
+
   return [
     { url: base, lastModified: latest, changeFrequency: "weekly", priority: 1 },
+    ...profilePaths.map((path) => ({
+      url: `${base}${path}`,
+      changeFrequency: "monthly" as const,
+      priority: path === "/about" || path === "/experience" ? 0.9 : 0.8,
+    })),
     { url: `${base}/blog`, lastModified: latest, changeFrequency: "weekly", priority: 0.9 },
     ...posts.map((p) => ({
       url: `${base}/blog/${p.slug}`,

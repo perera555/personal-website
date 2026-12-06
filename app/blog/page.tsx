@@ -3,17 +3,19 @@ import { FeaturedPost, PostCard } from "@/components/post-card";
 import { Container, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { getContent } from "@/lib/content";
 import { getPublishedPosts } from "@/lib/posts";
+import { Breadcrumbs } from "@/components/page-header";
+import { displayName, pageMetadata, professionalTitle } from "@/lib/identity";
 
 // Title shown in Google, e.g. "Dhanushka Perera Blog — Stories, thoughts and updates"
 export async function generateMetadata(): Promise<Metadata> {
   const { profile } = await getContent();
-  const blogName = `${profile.shortName || profile.name} Blog`;
-  return {
-    title: { absolute: `${blogName} — Stories, thoughts and updates` },
-    description: `The blog of ${profile.name}: stories, thoughts and updates on technology, work, travel and life.`,
-    alternates: { canonical: "/blog" },
-    openGraph: { title: blogName, type: "website", url: "/blog" },
-  };
+  return pageMetadata({
+    profile,
+    path: "/blog",
+    absoluteTitle: true,
+    title: `${displayName(profile)} Blog — Articles on IT, Technology & Business`,
+    description: `Articles by ${displayName(profile)} (${profile.name}), ${professionalTitle(profile)}: stories, lessons and updates on technology, work and business.`,
+  });
 }
 
 export default async function BlogPage() {
@@ -22,10 +24,11 @@ export default async function BlogPage() {
   return (
     <>
       <SiteHeader c={c} />
-      <main className="relative flex-1 overflow-hidden">
+      <main id="main" className="relative flex-1 overflow-hidden">
         <div aria-hidden className="glow -top-48 left-1/3 size-[30rem] opacity-50" />
-        <Container className="relative py-16 sm:py-24">
-          <div className="rise max-w-2xl">
+        <Container className="relative pt-10 pb-16 sm:pb-24">
+          <Breadcrumbs items={[{ name: "Blog", href: "/blog" }]} />
+          <div className="rise mt-10 max-w-2xl">
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">
               Blog · {posts.length} {posts.length === 1 ? "post" : "posts"}
             </p>

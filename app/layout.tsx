@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, Geist, Geist_Mono } from "next/font/google";
 import { getContent } from "@/lib/content";
+import { displayName, homeDescription, homeTitle, professionalTitle } from "@/lib/identity";
 import { getSiteUrl, nameVariants } from "@/lib/site-url";
 import "./globals.css";
 
@@ -22,26 +23,40 @@ const fraunces = Fraunces({
 
 export async function generateMetadata(): Promise<Metadata> {
   const { profile } = await getContent();
-  const displayName = profile.shortName || profile.name;
-const title = `${displayName} - IT Director & Technology Professional`;
-const description = `Meet ${displayName} (${profile.name}), an IT Director and technology professional with over 15 years of experience in IT administration, banking operations, data management and business leadership across Sri Lanka and Australia.`;
+  const name = displayName(profile);
+  const role = professionalTitle(profile);
+  const title = homeTitle(profile);
+  const description = homeDescription(profile);
+  const siteUrl = getSiteUrl();
   return {
-    metadataBase: new URL(getSiteUrl()),
-    title: { default: title, template: `%s — ${profile.shortName || profile.name}` },
+    metadataBase: new URL(siteUrl),
+    title: { default: title, template: `%s | ${name}` },
     description,
-    applicationName: profile.name,
-    authors: [{ name: profile.name, url: getSiteUrl() }],
+    applicationName: `${name} — ${role}`,
+    authors: [{ name: profile.name, url: siteUrl }],
     creator: profile.name,
-    keywords: [...nameVariants(profile.name, profile.shortName), profile.role, profile.company, "personal website", "blog", ...profile.locations].filter(Boolean),
-    alternates: { canonical: "/" },
+    keywords: [
+      ...nameVariants(profile.name, profile.shortName),
+      role,
+      "IT Director",
+      "Technology Professional",
+      "IT Administration",
+      "Banking Operations",
+      "Data Management",
+      "Business Leadership",
+      profile.company,
+      ...profile.locations,
+    ].filter(Boolean),
+    // No canonical here: each page sets its own, so pages never inherit the home page's.
+    robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
     openGraph: {
       title,
-      description: profile.tagline,
-      type: "profile",
-      siteName: profile.name,
+      description,
+      type: "website",
+      siteName: `${name} — ${role}`,
       locale: "en_AU",
     },
-    twitter: { card: "summary_large_image", title, description: profile.tagline },
+    twitter: { card: "summary_large_image", title, description },
     // Google Search Console: paste the verification code into GOOGLE_SITE_VERIFICATION
     verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
   };
